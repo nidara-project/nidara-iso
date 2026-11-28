@@ -13,7 +13,7 @@
 # The consequence to keep in mind: this file must never reimplement a step that
 # nidara-setup already owns. It only does what is specific to being LIVE.
 #
-# Runs once per boot, and starts greetd itself when it is done. Failures are
+# Runs once per boot, and starts the login manager (nidara-login) itself when it is done. Failures are
 # loud but never fatal: a broken step must still leave a machine that reaches a
 # desktop, because a live medium that boots to a black screen tells the user
 # nothing about what went wrong.
@@ -62,8 +62,8 @@ fi
 
 # ── 3. Nidara's own first-run setup ──────────────────────────────────────────
 # The same command a `pacman -S nidara` user runs by hand. It writes
-# /etc/environment, /etc/greetd, per-user config under ~live/.config/nidara, and
-# enables the services the shell talks to. SUDO_USER (set in the unit) is what
+# /etc/environment, per-user config under ~live/.config/nidara, enables nidara-login
+# and the services the shell talks to. SUDO_USER (set in the unit) is what
 # points its per-user half at the live user.
 if command -v nidara-setup >/dev/null 2>&1; then
     nidara-setup || warn "nidara-setup exited non-zero — the desktop may be partially configured"
@@ -116,30 +116,25 @@ else
 fi
 
 # ── 5. log straight into the desktop ─────────────────────────────────────────
-# Written AFTER nidara-setup, which rewrites /etc/greetd/config.toml whenever it
-# recognises the config as Nidara's own. Order matters: the other way round, the
-# autologin would be overwritten by the greeter.
+# The login manager is nidara-login (nidara-desktop#1195): nidara-setup has just enabled
+# it. Its automatic login (L7) takes the live user straight into the Hyalo session.
 #
-# The live session shows no login screen at all. A greeter is only honest when
+# The live session shows no login screen at all. A login screen is only honest when
 # there is a credential to type, and here there is not — the password above
 # exists so a deliberate lock or a `sudo` prompt is recoverable, not as a gate
-# to walk through on the way in. The greeter is what the INSTALLED system boots.
-cat > /etc/greetd/config.toml <<'CONF'
-# Live medium: autologin. Rewritten at every boot by nidara-live-setup.
-[terminal]
-vt = 1
-
-[default_session]
-command = "/usr/bin/nidara"
-user = "live"
+# to walk through on the way in. The login screen is what the INSTALLED system boots.
+install -d /etc/nidara
+cat > /etc/nidara/login.toml <<'CONF'
+# Live medium: automatic login. Rewritten at every boot by nidara-live-setup.
+autologin = "live"
 CONF
 say "autologin configured"
 
-# greetd is not enabled in the image (see the unit) — start it here, now that it
+# nidara-login is not enabled in the image (see the unit) — start it here, now that it
 # has a user to log in and a config that says so. --no-block: this script is
 # itself part of graphical.target, and waiting on a unit that target also pulls
 # in is how a boot hangs.
-systemctl start --no-block greetd || warn "could not start greetd — no desktop will appear"
+systemctl start --no-block nidara-login || warn "could not start nidara-login — no desktop will appear"
 
 touch /run/nidara-live-setup.done
 exit 0
