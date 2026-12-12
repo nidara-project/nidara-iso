@@ -31,10 +31,16 @@ A record that says `kind: TEST IMAGE` comes from `-L` and is never a candidate.
 
 | Walk | What it must show |
 |---|---|
+| **Live session** | the medium logs the live user in by itself, with no login screen; the bar and the dock are up and a window opens; left alone past the idle delays, the screen turns off but never locks; `nidara-live-setup` printed no `WARN` |
 | **Blank disk** | install onto an empty disk, reboot without the medium, the login screen comes up |
+| **Log in and out** | on that installed system, with no medium: the password opens a usable session; locking, then switching user, reaches the login screen; logging out returns to it |
 | **Encrypted** | a wrong passphrase is refused, the right one unlocks, the system boots to the login screen |
 | **Beside another OS** | a Windows-shaped EFI partition and an existing `/home` are kept: the other loader stays in the boot menu, the files are still readable |
 | **Network lost mid-install** | the connection dies while packages are downloading: the install fails, **and the page says the connection was lost** rather than "an error occurred"; once reconnected, a new install over the leftovers succeeds and boots |
+
+A walk's PASS comes from the session seen on screen, never from a script having finished:
+`nidara-live-setup` marks itself done even after a `WARN`, on purpose, so that a broken step
+still leaves a desktop to look at.
 
 Each walk prints one PASS/FAIL line per check. A test that has only ever passed proves
 nothing, so each walk should be seen to fail on the defect it is there to catch. The

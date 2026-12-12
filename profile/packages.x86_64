@@ -4,7 +4,7 @@
 #
 #  1. ADDED the desktop: `nidara-desktop` (from the [nidara] repo — see
 #     pacman.conf) and the handful of things a live desktop needs that a rescue
-#     shell does not. `nidara-desktop` pulls Hyprland, GTK4/GJS, PipeWire,
+#     shell does not. `nidara-desktop` pulls Hyalo, the shell, PipeWire,
 #     portals, fonts and its own default apps through its depends=() — none of
 #     that is listed here.
 #  2. SWAPPED the network stack: releng boots iwd + systemd-networkd; Nidara's
