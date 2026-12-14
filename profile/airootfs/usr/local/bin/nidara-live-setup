@@ -13,7 +13,7 @@
 # The consequence to keep in mind: this file must never reimplement a step that
 # nidara-setup already owns. It only does what is specific to being LIVE.
 #
-# Runs once per boot, and starts greetd itself when it is done. Failures are
+# Runs once per boot, and starts the login manager (nidara-login) itself when it is done. Failures are
 # loud but never fatal: a broken step must still leave a machine that reaches a
 # desktop, because a live medium that boots to a black screen tells the user
 # nothing about what went wrong.
@@ -62,8 +62,8 @@ fi
 
 # ── 3. Nidara's own first-run setup ──────────────────────────────────────────
 # The same command a `pacman -S nidara` user runs by hand. It writes
-# /etc/environment, /etc/greetd, per-user config under ~live/.config/nidara, and
-# enables the services the shell talks to. SUDO_USER (set in the unit) is what
+# /etc/environment, per-user config under ~live/.config/nidara, enables nidara-login
+# and the services the shell talks to. SUDO_USER (set in the unit) is what
 # points its per-user half at the live user.
 if command -v nidara-setup >/dev/null 2>&1; then
     nidara-setup || warn "nidara-setup exited non-zero — the desktop may be partially configured"
@@ -72,74 +72,56 @@ else
 fi
 
 # ── 4. no idle lock on the live medium ───────────────────────────────────────
-# THE trap of a live desktop, and it is a lockout, not an annoyance: hypridle
-# locks the session after 10 minutes, and the lock card refuses to submit an
-# empty password (LockCard.ts — it grabs focus and returns), so a user who never
-# chose a password cannot get back in. Leave the machine for a coffee and the
-# only way out is a hard reset.
+# THE trap of a live desktop, and it is a lockout, not an annoyance: Hyalo locks
+# the session after ten minutes without input (`[idle] lock` in its config), and
+# the lock screen asks for a password the person at the keyboard never chose.
+# Leave the machine for a coffee and the only way out is a hard reset, unless
+# they happen to have read the boot menu.
 #
-# Step 3 has already seeded the per-user copy from /usr/share/nidara; strip the
-# lock listener from it here. The screen still blanks (that listener stays) —
-# what goes is the one that demands a credential nobody was ever asked for.
-IDLE_CONF="/home/$LIVE_USER/.config/nidara/hypridle.conf"
-if [ -f "$IDLE_CONF" ]; then
-    # awk, not python: `python` reaches this image only as a dependency of
-    # archinstall, and a script that breaks the day an unrelated package drops a
-    # transitive dep is the exact bug class this project keeps re-learning.
-    # The block is matched by the command it runs, never by its position.
-    if awk '
-        /^[[:space:]]*listener[[:space:]]*\{/ { inblock = 1; buf = $0 "\n"; hit = 0; next }
-        inblock {
-            buf = buf $0 "\n"
-            if ($0 ~ /nidara-lock/) hit = 1
-            if ($0 ~ /^[[:space:]]*\}/) {
-                if (hit) removed = 1; else printf "%s", buf
-                inblock = 0
-            }
-            next
-        }
-        { print }
-        END { exit (removed ? 0 : 1) }
-    ' "$IDLE_CONF" > "$IDLE_CONF.new"; then
-        mv "$IDLE_CONF.new" "$IDLE_CONF"
-        chown "$LIVE_USER:$LIVE_USER" "$IDLE_CONF"
-        say "idle lock removed from the live session"
-    else
-        rm -f "$IDLE_CONF.new"
-        warn "no idle-lock listener found in $IDLE_CONF — check it by hand"
-    fi
+# Hyalo reads three layers, key by key: the package's defaults, what Settings
+# chose, and last the user's own ~/.config/nidara/hyalo.toml, which wins. Only
+# `lock` is set here: the screen still turns off after its own delay, and every
+# other idle step keeps the package's value. nidara-setup does not seed that file,
+# and the live user was created this boot, so it cannot exist yet; if it does,
+# something else wrote it, and it is not ours to rewrite.
+HYALO_USER_CONF="/home/$LIVE_USER/.config/nidara/hyalo.toml"
+if [ -e "$HYALO_USER_CONF" ]; then
+    # Silence here would be the worst outcome of all: the lock would still arm
+    # itself ten minutes into the session.
+    warn "$HYALO_USER_CONF already exists — the idle lock was NOT disarmed"
+# The folder is made as the live user, so a ~/.config created on the way is
+# theirs and not root's.
+elif runuser -u "$LIVE_USER" -- mkdir -p "/home/$LIVE_USER/.config/nidara" \
+    && printf '%s\n' \
+        '# Live medium: no lock when idle (written by nidara-live-setup, which says why).' \
+        '[idle]' \
+        'lock = 0' > "$HYALO_USER_CONF" \
+    && chown "$LIVE_USER:$LIVE_USER" "$HYALO_USER_CONF"; then
+    say "idle lock turned off for the live session"
 else
-    # Silence here would be the worst outcome of all: no file means step 3 did
-    # not seed it, so nobody has disarmed the lock and the session will still
-    # arm it ten minutes from now.
-    warn "$IDLE_CONF does not exist — the idle lock was NOT disarmed"
+    warn "could not write $HYALO_USER_CONF — the idle lock was NOT disarmed"
 fi
 
 # ── 5. log straight into the desktop ─────────────────────────────────────────
-# Written AFTER nidara-setup, which rewrites /etc/greetd/config.toml whenever it
-# recognises the config as Nidara's own. Order matters: the other way round, the
-# autologin would be overwritten by the greeter.
+# The login manager is nidara-login (nidara-desktop#1195): nidara-setup has just enabled
+# it. Its automatic login (L7) takes the live user straight into the Hyalo session.
 #
-# The live session shows no login screen at all. A greeter is only honest when
+# The live session shows no login screen at all. A login screen is only honest when
 # there is a credential to type, and here there is not — the password above
 # exists so a deliberate lock or a `sudo` prompt is recoverable, not as a gate
-# to walk through on the way in. The greeter is what the INSTALLED system boots.
-cat > /etc/greetd/config.toml <<'CONF'
-# Live medium: autologin. Rewritten at every boot by nidara-live-setup.
-[terminal]
-vt = 1
-
-[default_session]
-command = "/usr/bin/nidara"
-user = "live"
+# to walk through on the way in. The login screen is what the INSTALLED system boots.
+install -d /etc/nidara
+cat > /etc/nidara/login.toml <<'CONF'
+# Live medium: automatic login. Rewritten at every boot by nidara-live-setup.
+autologin = "live"
 CONF
 say "autologin configured"
 
-# greetd is not enabled in the image (see the unit) — start it here, now that it
+# nidara-login is not enabled in the image (see the unit) — start it here, now that it
 # has a user to log in and a config that says so. --no-block: this script is
 # itself part of graphical.target, and waiting on a unit that target also pulls
 # in is how a boot hangs.
-systemctl start --no-block greetd || warn "could not start greetd — no desktop will appear"
+systemctl start --no-block nidara-login || warn "could not start nidara-login — no desktop will appear"
 
 touch /run/nidara-live-setup.done
 exit 0

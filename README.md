@@ -224,15 +224,14 @@ exactly the shape of a Nidara install: register `[nidara]`, install
 
 ## The trap this profile exists to avoid
 
-`config/hypr/hypridle.conf` locks the session after ten minutes of inactivity,
-and Nidara's lock card **refuses to submit an empty password** — it grabs focus
-and returns. On a live medium, where the user never chose a password, that
-combination means: leave the machine for a coffee, come back to a screen with no
-way out but a hard reset.
+Hyalo locks the session after ten minutes of inactivity (`[idle] lock` in
+`config/hyalo/hyalo.toml`), and the lock screen asks for a password. On a live
+medium, where the user never chose one, that combination means: leave the machine
+for a coffee, come back to a screen with no way out but a hard reset.
 
-`nidara-live-setup` strips that one listener from the seeded per-user config
-(the screen still blanks; only the credential prompt goes) and `logind` is told
-to ignore the lid switch for the same reason.
+`nidara-live-setup` writes the live user's own `~/.config/nidara/hyalo.toml` with
+`lock = 0` and nothing else (the screen still turns off; only the credential
+prompt goes), and `logind` is told to ignore the lid switch for the same reason.
 
 ## How it is put together
 
@@ -251,7 +250,7 @@ check-base-config.sh     does the image's archinstall still accept base.json?
 
 The one file worth reading is
 `profile/airootfs/usr/local/bin/nidara-live-setup`. It runs once, before
-`greetd`, and its whole design rule is **never reimplement `nidara-setup`** —
+`nidara-login`, and its whole design rule is **never reimplement `nidara-setup`** —
 the desktop's own first-run script, shipped by the `nidara-desktop` package, which reads
 the running machine (keyboard layout, timezone, locale, battery, active display
 manager) to decide what it writes. Baking its output into the image would freeze
@@ -292,7 +291,7 @@ qemu-system-x86_64 ... -serial file:boot.log     # then pick the verbose entry
 
 That matters more here than on a normal image: the medium ships with `sshd`
 installed but not enabled, and QEMU's `screendump` does not work with the
-`virtio-gpu-gl` device Hyprland needs. Without the serial line, a boot that ends
+`virtio-gpu-gl` device the compositor renders on. Without the serial line, a boot that ends
 in a black screen tells the host nothing at all.
 
 ## Looking at the live session in QEMU (2026-08-25)
@@ -312,7 +311,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 6G \
 
 ⚠️ **Drop `-vga none` and you get a black screen that looks exactly like a broken image.** QEMU
 adds its default VGA device, the guest ends up with TWO display devices, and the window — and
-`screendump` with it — shows the emulated VGA while Hyprland renders on the virtio-gpu. The tell
+`screendump` with it — shows the emulated VGA while the compositor renders on the virtio-gpu. The tell
 is that a text console (`ctrl+alt+f2`) IS visible while the desktop is not, and that `dmesg`
 mentions `simple-framebuffer` alongside `virtio-gpu-pci`. Hours were spent on that before the
 harness's own README turned out to have the answer in it.
@@ -330,8 +329,9 @@ Getting a shell on the live medium without typing into the window: `sshd` is ins
 enabled and `root` has an empty password, so drive the console over QMP `send-key` —
 `ctrl+alt+f2` reaches a getty (the desktop owns tty1), log in as `root`, then authorise a key and
 `systemctl start sshd`. ⚠️ It is a live medium: every reboot loses that, and `/etc/environment`
-with it (which pam_env does not apply to the greetd session anyway — put session env in
-`/etc/profile.d/`, which `source_profile = true` does read). ⚠️ `pgrep -f <iso name>` matches your
+with it. pam_env reads that file only when the session starts (the automatic login's stack,
+`/etc/pam.d/nidara-autologin`, includes `system-login`'s), so a change made from a shell reaches
+only the next login. ⚠️ `pgrep -f <iso name>` matches your
 own shell; get QEMU's pid with `fuser` on the pflash vars file.
 
 ## Known gaps
