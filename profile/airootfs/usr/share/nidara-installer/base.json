@@ -24,7 +24,9 @@
     "enabled": true,
     "algorithm": "zstd"
   },
-  "packages": [],
+  "packages": [
+    "orca"
+  ],
   "pacman_config": {
     "parallel_downloads": 5
   },
