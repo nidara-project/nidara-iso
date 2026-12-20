@@ -18,10 +18,16 @@ gate adds two more files beside it:
 | `<image>.gate` | Each walk, PASS / FAIL / PENDING, with where its evidence is kept |
 | `<image>.installed-packages` | What a fresh install from this image actually downloaded |
 
-The third file exists because **the medium does not pin the installed system**. The target
-downloads its packages when it is installed (offline install is #20), so two installs from the
-same image a week apart can differ. The record describes the medium and the installed list
-describes one real install.
+Network installs may differ over time. Offline builds record the SHA-256 of
+the payload manifest. Record the installed subset separately for each walk.
+
+For an offline candidate boot a UEFI VM with no network device and a disposable
+disk. Check a full install through first login with the USB removed. Repeat with
+manual partitioning and encryption in their supported modes. Check that the
+installer stays off the target, multilib is enabled and no USB source remains.
+Reconnect and check a full system update. A second test image with a damaged
+package must fail before partitioning. Verify firmware, GPU and Wi-Fi choices
+on hardware before claiming device coverage.
 
 A record that says `kind: TEST IMAGE` comes from `-L` and is never a candidate.
 

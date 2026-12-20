@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # build.sh — build the Nidara ISO.
 #
-#     sudo ./build.sh [-o OUTPUT_DIR] [-w WORK_DIR] [-L LOCAL_PKG_DIR]
+#     sudo ./build.sh [-o OUTPUT_DIR] [-w WORK_DIR] [-L LOCAL_PKG_DIR] [-O OFFLINE_REPO]
 #
 # Wraps `mkarchiso` with the one thing it cannot do for us: establishing trust
 # in the [nidara] repo's signing key on the BUILD host. The profile registers
@@ -20,12 +20,14 @@ PROFILE="$REPO_DIR/profile"
 OUT="$REPO_DIR/out"
 WORK="$REPO_DIR/work"
 LOCAL_PKGS=""
+OFFLINE=""
 KEY_FPR=80B0AC8C36A43611A8619959B06B716279F755A9
 
-while getopts 'o:w:L:h' opt; do
+while getopts 'o:w:L:O:h' opt; do
     case "$opt" in
         o) OUT="$OPTARG" ;;
         w) WORK="$OPTARG" ;;
+        O) OFFLINE="$(realpath -e -- "$OPTARG")" ;;
         L) LOCAL_PKGS="$(cd "$OPTARG" && pwd)" ;;
         h) sed -n '2,20p' "$0"; exit 0 ;;
         *) exit 1 ;;
@@ -34,6 +36,13 @@ done
 
 [ "$(id -u)" -eq 0 ] || { echo "build.sh must run as root (mkarchiso mounts filesystems)." >&2; exit 1; }
 command -v mkarchiso >/dev/null || { echo "archiso is not installed: pacman -S archiso" >&2; exit 1; }
+
+if [[ -n "$OFFLINE" ]]; then
+    if [[ "$OFFLINE/" == "$(realpath -m "$WORK")/"* ]]; then
+        echo "Keep the offline repository outside the disposable work directory." >&2
+        exit 1
+    fi
+fi
 
 # ── a work directory from an earlier build is a SILENT no-op ─────────────────
 #
@@ -305,6 +314,12 @@ if [ -n "$LOCAL_PKGS" ]; then
     echo
 fi
 
+if [[ -n "$OFFLINE" ]]; then
+    python3 -B "$REPO_DIR/offline_repo.py" --verify "$OFFLINE"
+    python3 -B "$REPO_DIR/prepare_offline.py" "$OFFLINE" "$WORK"
+    PROFILE="$WORK/offline-profile"
+fi
+
 # ── the build keeps a copy of what it said ───────────────────────────────────
 #
 # mkarchiso writes to stdout and nowhere else, so until now the only record of a
@@ -468,6 +483,13 @@ if [ -n "$signal" ]; then
 fi
 
 echo
+if [[ -n "$OFFLINE" ]]; then
+    mapfile -t _offline_images < <(find "$OUT" -maxdepth 1 -type f -name '*.iso' -newer "$STAMP")
+    if ! python3 -B "$REPO_DIR/prepare_offline.py" --check-live "$WORK/x86_64/airootfs" "${_offline_images[@]}"; then
+        reject
+        exit 1
+    fi
+fi
 if ! "$REPO_DIR/check-base-config.sh" "$WORK/x86_64/airootfs"; then
     reject
     echo >&2
@@ -514,6 +536,9 @@ for _iso in "${_produced[@]}"; do
         echo "# What $(basename -- "$_iso") was built from — nidara-iso build.sh"
         echo "image:          $(basename -- "$_iso")"
         echo "sha256:         $(sha256sum "$_iso" | cut -d' ' -f1)"
+        if [[ -n "$OFFLINE" ]]; then
+            echo "offline manifest SHA256: $(sha256sum "$WORK/iso/nidara/manifest.json" | cut -d' ' -f1)"
+        fi
         echo "built:          $(date -u +%Y-%m-%dT%H:%M:%SZ) on $(uname -n)"
         if [ -n "$LOCAL_PKGS" ]; then
             echo "kind:           TEST IMAGE — unsigned local packages from $LOCAL_PKGS; not a candidate"

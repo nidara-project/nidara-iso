@@ -286,13 +286,11 @@ actually changes gets an owner and an update route. That owner is `nidara-releas
 bootstrap rule above: the repository has to be reachable before anything with dependencies can be
 installed from it.
 
-⚠️ **There is no offline installation, and every install therefore produces a current machine**
-(measured 2026-08-30). `base.json` configures no local repository — `custom_repositories: []`, no
-`custom_servers` — archinstall pacstraps from the mirrors, and the `custom_commands` reach
-`nidara-repo` over `curl`. So an image's age barely affects the machine it produces; it affects the
-installer and the install-time decisions above, and nothing else. If an offline path is ever
-wanted, this paragraph is what has to change first, and the image's date starts meaning much more
-than it does today.
+The default image fetches current packages during installation. The experimental
+[`-O` profile](OFFLINE.md) instead installs a dated snapshot from the medium.
+It carries alternative kernels and drivers so setup can select the appropriate
+subset. Installed systems use the normal update sources after first boot. The
+offline profile still needs the disconnected VM and hardware walks before release.
 
 ## The ladder
 
