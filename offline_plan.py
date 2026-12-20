@@ -17,6 +17,7 @@ BASE = PROFILE / "airootfs/usr/share/nidara-installer/base.json"
 COMMON = """base sudo linux-firmware mkinitcpio intel-ucode amd-ucode
 btrfs-progs e2fsprogs dosfstools xfsprogs f2fs-tools efibootmgr
 networkmanager wpa_supplicant zram-generator brltty espeakup alsa-utils terminus-font""".split()
+DESKTOP_PACKAGES = ["nidara-desktop", "nidara-apps", "nidara-system", "yay", "base-devel"]
 DRIVERS = {
     "linux": ["nvidia-open"],
     "linux-lts": ["nvidia-open-lts"],
@@ -30,15 +31,16 @@ def variants(config):
         config["swap"]["enabled"]) != ("4.5", ["linux"], "Minimal", "nm", "Systemd-boot", True):
         raise ValueError("review offline roots for the changed archinstall profile")
     # Keep target roots aligned with the two package transactions in base.json.
-    product = []
+    transactions = []
     for command in config["custom_commands"]:
         if re.search(r"(?:^|;\s*)pacman\s+-S", command):
             match = re.search(r"(?:^|;\s*)pacman -Sy? --noconfirm (?:--overwrite /[^ ;]+ )*([^;]+)", command)
             if not match or command.count("pacman -S") != 1:
                 raise ValueError("unrecognised target package transaction")
-            product.extend(match[1].split())
-    if not {"nidara-desktop", "nidara-apps", "nidara-system", "nidara-release"} <= set(product):
-        raise ValueError("missing Nidara target packages")
+            transactions.append(match[1].split())
+    if transactions != [DESKTOP_PACKAGES, ["nidara-release"]]:
+        raise ValueError("online and offline package transactions differ")
+    product = DESKTOP_PACKAGES + ["nidara-release"]
     if not all(re.fullmatch(r"[a-z0-9][a-z0-9@._+-]*", name) for name in product + config["packages"]):
         raise ValueError("unexpected package argument")
     for kernel, drivers in DRIVERS.items():

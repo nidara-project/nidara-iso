@@ -85,7 +85,11 @@ and recovery tools there. `base.json` packages are extra target roots. The
 desktop, apps, system and release packages own their dependencies. Change
 those recipes for universal requirements that must reach already installed
 machines. Update the hardware selection in both the frontend and planner for
-conditional packages. Regenerate the plan and the repository after changes.
+conditional packages. Both install modes explicitly request `yay` and
+`base-devel` on new machines. They become removable with `nidara-system`
+12, which drops the hard dependencies. Keep the two pacman transactions in
+`base.json` aligned with the offline helper. The planner checks both lists.
+Regenerate the plan and the repository after changes.
 
 `audit_packages.py` compares the live closure and Linux coverage set, then
 estimates individual additions on the current snapshot. Shared dependencies

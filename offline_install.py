@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 
-from offline_plan import DRIVERS
+from offline_plan import DESKTOP_PACKAGES, DRIVERS
 from offline_repo import replay, NIDARA, REPOS
 
 HERE = Path(__file__).resolve().parent
@@ -83,7 +83,7 @@ def finish(username):
         def logged(cmd):
             print(">>", " ".join(cmd), flush=True)
             subprocess.run(cmd, check=True, stdout=log, stderr=subprocess.STDOUT)
-        logged([*strap, "nidara-desktop", "nidara-apps", "nidara-system"])
+        logged([*strap, *DESKTOP_PACKAGES])
         logged([*strap, "nidara-release", "--overwrite", "/etc/os-release",
                 "--overwrite", "/etc/pacman.d/nidara-mirrorlist"])
         if not (TARGET / "etc/pacman.d/nidara-mirrorlist").is_file():

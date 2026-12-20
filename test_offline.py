@@ -22,6 +22,9 @@ class OfflineTests(unittest.TestCase):
 
     def test_profile_drift(self):
         for old, new in (("nidara-system", "another-package"),
+                         ("yay base-devel", "yay base-devel rust"),
+                         ("yay base-devel", "yay"),
+                         ("yay base-devel", "base-devel"),
                          ("pacman -Sy --noconfirm", "pacman -Syu --noconfirm"),
                          ("Systemd-boot", "Grub")):
             with self.subTest(old=old), self.assertRaises(ValueError):
@@ -114,7 +117,7 @@ class InstallTests(unittest.TestCase):
                 live.finish("sample")
             calls = [call.args[0] for call in run.call_args_list]
             self.assertIn("--lsign-key", calls[1])
-            self.assertEqual(calls[2][-3:], ["nidara-desktop", "nidara-apps", "nidara-system"])
+            self.assertEqual(calls[2][-5:], ["nidara-desktop", "nidara-apps", "nidara-system", "yay", "base-devel"])
             self.assertIn("nidara-release", calls[3])
             self.assertEqual(calls[-1][-2:], ["SUDO_USER=sample", "nidara-setup"])
             self.assertFalse(db.exists())
