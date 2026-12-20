@@ -26,6 +26,8 @@ the same reason: the kernel comes from Arch's repositories and nobody signs it.
 
 ## Building
 
+Use [the offline test profile](OFFLINE.md) with `-O` to ship a local target repository. A standard build still installs over the network.
+
 ```bash
 sudo pacman -S archiso
 sudo ./build.sh            # → out/nidara-2026.09.01-x86_64.iso (today's date)
