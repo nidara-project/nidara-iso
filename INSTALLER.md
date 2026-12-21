@@ -192,7 +192,7 @@ there is no plan to revisit it; "later" means leaving it out now closes no door.
 
 | Not in the first version | Kind | Why | What would reopen it |
 |---|---|---|---|
-| **Legacy BIOS machines** (UEFI only) | **Fixed** | systemd-boot is UEFI-only. BIOS means a second boot loader (GRUB), a second boot path to test, and more ways for an install to fail, all for machines older than ~2012. The installer already refuses BIOS | Only a change of boot loader. Limine boots both, so the question returns if that decision goes to Limine (see below) |
+| **Legacy BIOS machines** (UEFI only) | **Fixed** | systemd-boot is UEFI-only. BIOS means a second boot loader (GRUB), a second boot path to test, and more ways for an install to fail, all for machines older than ~2012. The installer already refuses BIOS | Only a change of boot loader, which was decided against on 2026-12-21 (systemd-boot stays, see below) |
 | **Encryption in manual mode** | **Later**, the nearest | Possible only for partitions the installer formats: a kept partition cannot be encrypted without erasing it, and the page has to say so. Design in desktop#556 | Entire-disk encryption reviewed and covered by an automated VM test first; its logic is reused |
 | **Installing with no network** (#20) | **Later** | Needs every package on the medium, kept current, and archinstall pointed at a local repository. It is an image project more than an installer one | Deciding how large the ISO may get and how often it is rebuilt |
 | **"Install alongside Windows"** (shrinking its partition automatically) | **Later**, no date | Resizing NTFS automatically is where installers lose data; Calamares leans on a whole library (KPMcore) for it. Today manual mode plus the "Open GParted" button covers it | A written guide first. Doing it automatically needs its own VM tests on real NTFS, BitLocker included |
@@ -203,14 +203,6 @@ offline install changes where packages come from, not what the pages ask.
 
 ## Not decided yet
 
-- **Boot loader: systemd-boot or Limine.** The maintainer's leaning is
-  systemd-boot, to stay inside the systemd ecosystem, but the implications of each
-  have to be weighed before deciding. It is not a boot-loader question alone:
-  booting into a btrfs snapshot (desktop#556) is harder on systemd-boot, whose
-  kernels live on the ESP outside any snapshot, and the prior art usually cited
-  for it is Limine's (`limine-snapper-sync`) — named from memory, not yet checked; Limine also boots BIOS machines (the "fixed" row above);
-  and XBOOTLDR for a shared Windows ESP (desktop#450) is designed on systemd-boot.
-  To be decided together, before promising snapshots or BIOS.
 - What the installer's version number is. It is built from a desktop tag but it
   is a product piece; `PRODUCT.md` has the two-number rule, and this does not
   obviously fall on either side.
@@ -220,3 +212,18 @@ offline install changes where packages come from, not what the pages ask.
 Settled since this list was first written: entire-disk encryption ships (desktop
 #531, unlocked at the boot splash in a VM; its initramfs changes are under review),
 and the boot menu entry says "Nidara (linux)", not "Arch Linux (linux)".
+
+## Decided 2026-12-21: the boot loader stays systemd-boot
+
+The maintainer chose to keep systemd-boot rather than move to Limine, staying inside the
+systemd ecosystem. What follows from it:
+
+- **UEFI only**, as the "fixed" BIOS row above says.
+- **The EFI partition is 1 GiB**, mounted at `/boot`, in the Rust installer (desktop#1474):
+  systemd-boot keeps every installed kernel and its initramfs there, the installer offers
+  several kernels and the NVIDIA drivers, and no update can grow the partition later.
+- **Snapshots are designed on systemd-boot** (desktop#556). The kernels live on the EFI
+  partition, outside any btrfs snapshot, so rolling `/` back across a kernel update leaves the
+  kernel and the restored modules out of step: the snapshot design has to handle that, and
+  booting a snapshot from the boot menu is not promised until it is designed.
+- XBOOTLDR for an EFI partition shared with Windows (desktop#450) stays designed on systemd-boot.
