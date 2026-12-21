@@ -50,6 +50,23 @@ class VmTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vm.check_disk(identity)
 
+    def test_keyboard_ids_preserve_case_and_are_never_paths(self):
+        base = json.loads(BASE.read_text())
+        data = sample()
+        data.update(layout="de", variant="T3")
+        locale = data["config"]["locale_config"]
+        for name in ("lt.baltic", "fr_CH", "tj_alt-UTF8"):
+            locale["kb_layout"] = name
+            self.assertEqual(vm.validate(data, base), "ana")
+        for name in ("../us", "/etc/passwd", "de..map", "us;id", "-x", "a\nb"):
+            locale["kb_layout"] = name
+            with self.assertRaises(ValueError):
+                vm.validate(data, base)
+        locale["kb_layout"] = "us"
+        for field in ("variant", "layout"):
+            with self.assertRaises(ValueError):
+                vm.validate(dict(data, **{field: 'us"\n'}), base)
+
     def test_refuse_other_disk_credentials_or_commands(self):
         base = json.loads(BASE.read_text())
         request = sample()

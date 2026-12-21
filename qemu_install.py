@@ -67,8 +67,8 @@ def validate(request, base):
     require(user["sudo"] is True and user["username"] not in ("root", "live"))
     require(re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user["username"]))
     require(re.fullmatch(r"\$6\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}", user["enc_password"]))
-    require(re.fullmatch(r"[a-z0-9_-]+", request["layout"]))
-    require(re.fullmatch(r"[a-z0-9_-]*", request["variant"]))
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", request["layout"]))
+    require(re.fullmatch(r"[a-zA-Z0-9_-]{0,64}", request["variant"]))
     require(not re.search(r"[:\x00-\x1f\x7f]", request["full_name"]))
     require(set(config) == (set(base) | {"hostname", "timezone", "locale_config", "disk_config"}))
     for key in ("profile_config", "pacman_config", "network_config", "bootloader_config", "swap", "version", "script"):
@@ -80,7 +80,8 @@ def validate(request, base):
     locale = config["locale_config"]
     require(set(locale) == {"kb_layout", "sys_lang", "sys_enc"} and locale["sys_enc"] == "UTF-8")
     require(re.fullmatch(r"[a-z]{2}_[A-Z]{2}", locale["sys_lang"]))
-    require(re.fullmatch(r"[a-z0-9_-]+", locale["kb_layout"]))
+    # Console names include lt.baltic and fr_CH. Only allow a basename.
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*(?:[.][a-zA-Z0-9_-]+)*", locale["kb_layout"]))
     layout = config["disk_config"]
     require(set(layout) == {"config_type", "device_modifications"} and layout["config_type"] == "manual_partitioning")
     device, = layout["device_modifications"]
