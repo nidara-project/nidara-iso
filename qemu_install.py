@@ -21,6 +21,9 @@ import offline_install as live
 DEVICE = "/dev/vda"
 SERIAL = "NIDARA-QEMU-TEST"
 SIZE = 32 * 1024**3
+# The EFI partition at /boot, as the desktop installer creates it: systemd-boot keeps every
+# kernel there, and no update can grow it.
+ESP_MIB = 1024
 
 
 def require(ok):
@@ -87,7 +90,7 @@ def validate(request, base):
     device, = layout["device_modifications"]
     require(set(device) == {"device", "wipe", "partitions"} and device["device"] == DEVICE and device["wipe"] is True)
     esp, root = device["partitions"]
-    for part, start, size in ((esp, 1, 512), (root, 513, SIZE // 1024**2 - 514)):
+    for part, start, size in ((esp, 1, ESP_MIB), (root, 1 + ESP_MIB, SIZE // 1024**2 - ESP_MIB - 2)):
         require(part["status"] == "create" and part["type"] == "primary" and part["dev_path"] is None)
         for key, value in (("start", start), ("size", size)):
             require(part[key] == {"value": value, "unit": "MiB", "sector_size": {"value": 512, "unit": "B"}})

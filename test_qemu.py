@@ -20,7 +20,8 @@ def sample():
                     btrfs=[], mount_options=[])
 
     config = json.loads(BASE.read_text())
-    parts = [part(1, 512, "fat32", "/boot", ["boot", "esp"]), part(513, 32254, "ext4", "/", [])]
+    esp = vm.ESP_MIB
+    parts = [part(1, esp, "fat32", "/boot", ["boot", "esp"]), part(1 + esp, 32768 - esp - 2, "ext4", "/", [])]
     disk = dict(config_type="manual_partitioning",
                 device_modifications=[dict(device=vm.DEVICE, wipe=True, partitions=parts)])
     config.update(disk_config=disk, custom_commands=[], ntp=False, hostname="guest",
