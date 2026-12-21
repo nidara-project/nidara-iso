@@ -1,8 +1,9 @@
-# Offline target repository experiment (#20)
+# The offline image
 
-This prepares the packages for the installed machine. The default ISO still installs over the network. A build with
-`-O` requires the matching offline-aware installer. Building the live image
-still needs the distribution mirrors. The live-only installer stays out of the target.
+The image carries every package of the installed machine, and Nidara's installer (`apps/installer`
+in the desktop repository) installs from it with no network. A build with `-O` requires the
+matching installer. Building the image itself still needs the distribution mirrors. The
+installer stays out of the target.
 Run these commands as an ordinary user on x86_64 Arch with Python 3.11+, pacman,
 repo-add, GnuPG and an initialized pacman keyring that already trusts Nidara.
 
@@ -51,9 +52,8 @@ transactions, downloads, hooks or hardware detection.
 
 Use a fresh work directory outside the repository of packages. Keep the local
 installer package alone in its own directory. The desktop repository's
-`scripts/dev/build-installer-pkg.sh` builds it. With an already released
-offline-aware installer, omit `-L`. The current published 0.14.1 installer
-does not understand the offline profile.
+`scripts/dev/build-installer-pkg.sh` builds it. Once a release carries the
+installer with `live.sha256`, omit `-L`. The published 0.14.1 does not.
 
 ```sh
 python3 -B audit_packages.py
@@ -68,15 +68,18 @@ The build checks real live versions, the offline entry point, file list and
 manifest in the resulting image. Keep the USB attached throughout installation.
 Offline entries disable automatic copy-to-RAM so archiso leaves bootmnt mounted.
 
-The live pacman configuration has three file servers. The installer skips GeoIP,
-mirror ranking and network availability checks. Before releasing a previous
-target it verifies the payload and runs archinstall's offline dry run. The real
-invocation skips NTP and WKD waits. Archinstall still owns partitioning, users,
-the kernel and bootloader. The helper uses pacstrap from the live namespace
-for the two product transactions because the private /run in arch-chroot -S
-cannot see the USB. It imports the existing Nidara key into the target,
-restores online sources including multilib, drops the partial indexes and
-runs nidara-setup. Use a full update after connecting the installed machine.
+## What the helper does
+
+`install.py` travels as `/usr/share/nidara-installer/offline/install.py` and is started by the
+installer through sudo with one JSON request on stdin. Before writing it checks the medium, the
+request against `base.json`, the packages, and that the disk is still exactly the one the person
+saw (path, identity, size and every partition). It releases what a failed attempt left mounted,
+runs archinstall's offline dry run and then the real one. Archinstall owns partitioning, users,
+encryption, the kernel and the boot loader. The product packages go in with pacstrap from
+the live namespace, because the private /run in arch-chroot -S cannot see the USB. Then it imports the
+Nidara key, restores the online sources, enables Arch's two worldwide mirrors, drops the partial
+indexes, runs `nidara-setup` and finishes the boot entry. The full log is
+`/var/log/nidara-installer.log`, on the live system and on the installed one.
 
 ## Package decisions
 
@@ -95,62 +98,18 @@ Regenerate the plan and the repository after changes.
 estimates individual additions on the current snapshot. Shared dependencies
 count once in a combined plan. The measurements do not establish device support.
 
-## Rust installer in a disposable QEMU guest
-
-Use the matching desktop branch and this ISO branch. The ordinary Rust build
-excludes installation. For UI review use the default build with `--dry-run` and
-dummy credentials. Never install the QEMU package on the host. Its desktop
-entry requests real execution only inside the marked VM. Setting
-`NIDARA_INSTALLER_DRY_RUN=1` forces preview even there.
-
-With sibling checkouts installer-rust and iso-offline, run the first command
-from installer-rust. Use a new package directory each time. Rebuild when the installer
-changes, even if its package version stays the same. In particular, a package
-that plans a 512 MiB ESP is incompatible with the 1 GiB ESP required by the
-helper. Stage the offline repository above.
-
-```sh
-scripts/dev/build-qemu-installer.sh ../iso-offline/out/qemu-rust
-cd ../iso-offline
-python3 -B -m unittest test_offline test_qemu
-python3 -B check_offline_image.py out/experiment/offline out/qemu-rust/*.pkg.tar.zst
-```
-
-The check creates a data image only. It checks the package digest, launcher,
-live paths and helper, without running the binary. The compiler may split
-the option string in optimized builds. The check cannot verify disk geometry.
-Confirm a 1 GiB FAT32 partition mounted at /boot for systemd-boot and a
-31,742 MiB root partition on the 32 GiB test drive in the guest.
-
-Build the bootable ISO **only in an
-isolated Arch builder** with ample free storage, trusted keyring and mirrors.
-The build deletes its scratch directory and runs archinstall validation in
-the live root. Reserve a fresh disposable work path.
-
-```sh
-sudo ./build.sh -O out/experiment/offline -L out/qemu-rust -w "$PWD/work/qemu-offline" -o "$PWD/out/qemu-images"
-```
+## Test the image in QEMU
 
 Run QEMU as an ordinary user with edk2-ovmf and a fresh VM directory.
-Replace the image path with the resulting ISO.
 
 ```sh
 ./qemu-offline.sh install /path/to/nidara.iso ./guest-01
-```
-
-The guest has no NIC, a dedicated OVMF variable store and a new 32 GiB
-qcow2 drive. Launch the installer from the live desktop. Check that the
-selected drive is /dev/vda, confirm only in the guest and record phase times.
-The privileged helper requires UEFI, the VM marker, the offline CD on /dev/sr0,
-an empty target with serial NIDARA-QEMU-TEST and matching disk identity.
-It validates the repository, runs archinstall in dry-run mode, rechecks the
-guest and disk, then invokes offline installation. Use a new directory after
-a failed write. After success power off the guest and start without the CD.
-
-```sh
 ./qemu-offline.sh boot ./guest-01
 ```
 
-Verify boot, login, keyboard, timezone, desktop, yay and base-devel, and that
-pacman uses normal repositories without requiring the CD. Repeat on a fresh
-disk for the other filesystem. Never attach physical drives or host shares.
+The guest has no network, its own firmware variables and a new 32 GiB drive; no physical drive
+and no host folder. Launch the installer from the live desktop. After success, power off and start
+without the medium. Verify boot, the disk passphrase when encrypted, login, keyboard, time zone,
+the desktop, `yay` and `base-devel`, and that pacman uses the online repositories. Run
+`install` with a disk that already has other partitions to check that they are byte for byte the
+same afterwards.

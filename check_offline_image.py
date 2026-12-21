@@ -20,7 +20,7 @@ def check(source, installer):
         subprocess.run(["bsdtar", "-xf", installer, "-C", live, "usr/bin/nidara-installer"], check=True)
         if (live / "usr/bin/nidara-installer").read_bytes().startswith(b"\x7fELF"):
             subprocess.run(["bsdtar", "-xf", installer, "-C", live,
-                            "usr/share/nidara-installer/qemu-v1.sha256",
+                            "usr/share/nidara-installer/live.sha256",
                             "usr/share/applications/nidara-installer.desktop"], check=True)
         manifest = json.loads((source / "manifest.json").read_text())
         # Only the version directories are needed to exercise the live gate.

@@ -27,8 +27,7 @@ case "${1:-}" in
 esac
 exec qemu-system-x86_64 -name "Nidara offline" -machine q35,accel=kvm:tcg \
     -cpu max -smp 2 -m 4096 -nic none -vga virtio -no-reboot \
-    -smbios type=1,manufacturer=QEMU,product=NidaraOfflineTest \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive if=pflash,format=raw,file=vars.fd \
     -drive if=none,id=target,format=qcow2,file=disk.qcow2 \
-    -device virtio-blk-pci,drive=target,serial=NIDARA-QEMU-TEST "${media[@]}"
+    -device virtio-blk-pci,drive=target,serial=NIDARA-TEST "${media[@]}"

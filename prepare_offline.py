@@ -1,5 +1,4 @@
 """Generate an archiso profile and an uncompressed ISO payload for build.sh -O."""
-import base64
 import hashlib
 import json
 from pathlib import Path
@@ -55,7 +54,7 @@ def prepare(source, work):
     live = profile / "airootfs"
     helper = live / "usr/share/nidara-installer/offline"
     helper.mkdir()
-    for module in ("offline_install.py", "offline_plan.py", "offline_repo.py", "qemu_install.py"):
+    for module in ("offline_install.py", "offline_plan.py", "offline_repo.py", "install.py"):
         shutil.copyfile(HERE / module, helper / module)
     (helper / "checks.json").write_text(json.dumps(checks, sort_keys=True))
     conf = live / "etc/pacman.conf"
@@ -71,27 +70,24 @@ def prepare(source, work):
 def check_native(live, bundle):
     # LLVM can inline the argument comparison as several shorter constants.
     # Check the switch in the launcher and the live-only paths in the ELF.
-    api = live / "usr/share/nidara-installer/qemu-v1.sha256"
+    api = live / "usr/share/nidara-installer/live.sha256"
     desktop = live / "usr/share/applications/nidara-installer.desktop"
     if (api.read_text().strip() != hashlib.sha256(bundle).hexdigest()
-            or b"/usr/share/nidara-installer/offline/qemu_install.py" not in bundle
+            or b"/usr/share/nidara-installer/offline/install.py" not in bundle
             or b"/run/archiso/bootmnt/nidara/manifest.json" not in bundle
-            or "Exec=nidara-installer --qemu-offline" not in desktop.read_text().splitlines()
-            or (live / "usr/share/nidara-installer/offline/qemu_install.py").read_bytes()
-            != (HERE / "qemu_install.py").read_bytes()):
-        raise ValueError("the native installer does not match the offline QEMU interface")
+            or "Exec=nidara-installer --live" not in desktop.read_text().splitlines()
+            or (live / "usr/share/nidara-installer/offline/install.py").read_bytes()
+            != (HERE / "install.py").read_bytes()):
+        raise ValueError("the native installer does not match the offline live interface")
 
 
 def check_live(live):
     if (live / "etc/pacman.conf").read_text() != local_config():
         raise ValueError("the live pacman configuration changed during the build")
     bundle = (live / "usr/bin/nidara-installer").read_bytes()
-    if bundle.startswith(b"\x7fELF"):
-        check_native(live, bundle)
-    else:
-        js = base64.b64decode(bundle.split(b"<<'NIDARA_BUNDLE_EOF'\n", 1)[1].split(b"\nNIDARA_BUNDLE_EOF", 1)[0])
-        if b"/usr/share/nidara-installer/offline/offline_install.py" not in js:
-            raise ValueError("this installer cannot use the offline image; supply the matching installer with -L")
+    if not bundle.startswith(b"\x7fELF"):
+        raise ValueError("this installer cannot use the offline image; supply the matching installer with -L")
+    check_native(live, bundle)
     for package in ("nidara-desktop", "nidara-kit"):
         info = json.loads((live.parents[1] / "iso/nidara/manifest.json").read_text())["packages"][package]
         if not (live / "var/lib/pacman/local" / f"{package}-{info['version']}").is_dir():

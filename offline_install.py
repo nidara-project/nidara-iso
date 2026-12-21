@@ -1,11 +1,7 @@
-#!/usr/bin/env python3
-"""Live-only entry point. archinstall remains the sole owner of partitioning."""
-import argparse
+"""What an offline installation checks before it and does after archinstall; install.py runs it."""
 import hashlib
 import json
-import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 
@@ -84,8 +80,9 @@ def finish(username):
             print(">>", " ".join(cmd), flush=True)
             subprocess.run(cmd, check=True, stdout=log, stderr=subprocess.STDOUT)
         logged([*strap, *DESKTOP_PACKAGES])
-        logged([*strap, "nidara-release", "--overwrite", "/etc/os-release",
-                "--overwrite", "/etc/pacman.d/nidara-mirrorlist"])
+        # With another root, pacman compares these against package paths: no leading slash.
+        logged([*strap, "nidara-release", "--overwrite", "etc/os-release",
+                "--overwrite", "etc/pacman.d/nidara-mirrorlist"])
         if not (TARGET / "etc/pacman.d/nidara-mirrorlist").is_file():
             raise ValueError("nidara-release did not install its mirrorlist")
         shutil.copyfile(HERE / "online.conf", TARGET / "etc/pacman.conf")
@@ -94,50 +91,3 @@ def finish(username):
             for suffix in (".db", ".db.sig"):
                 (TARGET / "var/lib/pacman/sync" / (repo + suffix)).unlink(missing_ok=True)
         logged([*chroot, "env", f"SUDO_USER={username}", "nidara-setup"])
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--creds", type=Path, required=True)
-    parser.add_argument("--silent", action="store_true", required=True)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    if not Path("/run/archiso").is_dir() or not MEDIA.is_dir() or CONF.read_text() != local_config():
-        raise ValueError("offline medium or pacman configuration missing")
-    if os.geteuid() != 0:
-        raise ValueError("the live installer must run this helper as root")
-    config = json.loads(args.config.read_text())
-    username = json.loads(args.creds.read_text())["users"][0]["username"]
-    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", username):
-        raise ValueError("invalid account")
-    cmd = ["archinstall", "--config", str(args.config), "--creds", str(args.creds), *FLAGS]
-    base = json.loads((HERE.parent / "base.json").read_text())
-    # The GUI checks before releasing stale mounts. Consume that result once,
-    # for the same config and user. A direct invocation must check as well.
-    receipt = Path("/run/nidara-offline-checked")
-    stamp = digest(args.config) + ":" + username + ":" + digest(HERE / "checks.json")
-    if args.dry_run:
-        subprocess.run([*cmd, "--dry-run"], check=True)
-        return
-    checked = receipt.exists() and receipt.read_text() == stamp
-    receipt.unlink(missing_ok=True)
-    if args.check or not checked:
-        preflight(MEDIA, config, json.loads((HERE / "checks.json").read_text()), base)
-        subprocess.run(["pacman-key", "--list-keys", NIDARA], check=True)
-        subprocess.run([*cmd, "--dry-run"], check=True)
-    if args.check:
-        receipt.write_text(stamp)
-        return
-    if mounted_target():
-        raise ValueError("previous installation still mounted")
-    if digest(MEDIA / "manifest.json") != json.loads((HERE / "checks.json").read_text())["manifest.json"]:
-        raise ValueError("the offline repository changed after preflight")
-    validate_config(config, json.loads((MEDIA / "manifest.json").read_text()), base)
-    subprocess.run(cmd, check=True)
-    finish(username)
-
-
-if __name__ == "__main__":
-    main()
