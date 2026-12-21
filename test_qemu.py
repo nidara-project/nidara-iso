@@ -1,5 +1,6 @@
 """No device reads or installer launches. Every external command is replaced."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from offline_plan import BASE
+import prepare_offline as image
 import qemu_install as vm
 
 
@@ -32,6 +34,41 @@ def sample():
 
 
 class VmTests(unittest.TestCase):
+    def test_native_release_checks_launcher_and_live_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            live = Path(tmp)
+            data = live / "usr/share/nidara-installer"
+            (data / "offline").mkdir(parents=True)
+            helper = data / "offline/qemu_install.py"
+            helper.write_bytes((image.HERE / "qemu_install.py").read_bytes())
+            desktop = live / "usr/share/applications/nidara-installer.desktop"
+            desktop.parent.mkdir()
+            desktop.write_text("Exec=nidara-installer --qemu-offline\n")
+            api = data / "qemu-v1.sha256"
+            bundle = (b"\x7fELF/run/archiso/bootmnt/nidara/manifest.json\0"
+                      b"/usr/share/nidara-installer/offline/qemu_install.py\0")
+            for marker in (b"manifest.json", b"qemu_install.py"):
+                wrong = bundle.replace(marker, b"")
+                api.write_text(hashlib.sha256(wrong).hexdigest())
+                with self.assertRaises(ValueError):
+                    image.check_native(live, wrong)
+            with self.assertRaises(ValueError):
+                image.check_native(live, bundle)
+            api.write_text(hashlib.sha256(bundle).hexdigest())
+            image.check_native(live, bundle)
+            desktop.write_text("Exec=nidara-installer --dry-run\n")
+            with self.assertRaises(ValueError):
+                image.check_native(live, bundle)
+
+    def test_legacy_esp_is_rejected(self):
+        request = sample()
+        esp, root = request["config"]["disk_config"]["device_modifications"][0]["partitions"]
+        self.assertEqual((esp["size"]["value"], root["start"]["value"], root["size"]["value"]),
+                         (1024, 1025, 31742))
+        esp["size"]["value"], root["start"]["value"], root["size"]["value"] = 512, 513, 32254
+        with self.assertRaises(ValueError):
+            vm.validate(request, json.loads(BASE.read_text()))
+
     def test_disk_must_still_be_empty_and_identical(self):
         disk = {"type": "disk", "name": "vda", "serial": vm.SERIAL, "disk-seq": 14,
                 "wwn": None, "size": vm.SIZE, "log-sec": 512, "ro": False,

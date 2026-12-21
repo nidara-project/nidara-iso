@@ -104,8 +104,10 @@ entry requests real execution only inside the marked VM. Setting
 `NIDARA_INSTALLER_DRY_RUN=1` forces preview even there.
 
 With sibling checkouts installer-rust and iso-offline, run the first command
-from installer-rust. Use a new package directory each time. If the matching
-package already exists, skip that command. Stage the offline repository above.
+from installer-rust. Use a new package directory each time. Rebuild when the installer
+changes, even if its package version stays the same. In particular, a package
+that plans a 512 MiB ESP is incompatible with the 1 GiB ESP required by the
+helper. Stage the offline repository above.
 
 ```sh
 scripts/dev/build-qemu-installer.sh ../iso-offline/out/qemu-rust
@@ -114,7 +116,13 @@ python3 -B -m unittest test_offline test_qemu
 python3 -B check_offline_image.py out/experiment/offline out/qemu-rust/*.pkg.tar.zst
 ```
 
-The check creates a data image only. Build the bootable ISO **only in an
+The check creates a data image only. It checks the package digest, launcher,
+live paths and helper, without running the binary. The compiler may split
+the option string in optimized builds. The check cannot verify disk geometry.
+Confirm a 1 GiB FAT32 partition mounted at /boot for systemd-boot and a
+31,742 MiB root partition on the 32 GiB test drive in the guest.
+
+Build the bootable ISO **only in an
 isolated Arch builder** with ample free storage, trusted keyring and mirrors.
 The build deletes its scratch directory and runs archinstall validation in
 the live root. Reserve a fresh disposable work path.
