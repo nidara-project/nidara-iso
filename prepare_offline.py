@@ -55,7 +55,7 @@ def prepare(source, work):
     live = profile / "airootfs"
     helper = live / "usr/share/nidara-installer/offline"
     helper.mkdir()
-    for module in ("offline_install.py", "offline_plan.py", "offline_repo.py"):
+    for module in ("offline_install.py", "offline_plan.py", "offline_repo.py", "qemu_install.py"):
         shutil.copyfile(HERE / module, helper / module)
     (helper / "checks.json").write_text(json.dumps(checks, sort_keys=True))
     conf = live / "etc/pacman.conf"
@@ -72,9 +72,20 @@ def check_live(live):
     if (live / "etc/pacman.conf").read_text() != local_config():
         raise ValueError("the live pacman configuration changed during the build")
     bundle = (live / "usr/bin/nidara-installer").read_bytes()
-    js = base64.b64decode(bundle.split(b"<<'NIDARA_BUNDLE_EOF'\n", 1)[1].split(b"\nNIDARA_BUNDLE_EOF", 1)[0])
-    if b"/usr/share/nidara-installer/offline/offline_install.py" not in js:
-        raise ValueError("this installer cannot use the offline image; supply the matching installer with -L")
+    if bundle.startswith(b"\x7fELF"):
+        api = live / "usr/share/nidara-installer/qemu-v1.sha256"
+        desktop = live / "usr/share/applications/nidara-installer.desktop"
+        if (api.read_text().strip() != hashlib.sha256(bundle).hexdigest()
+                or b"/usr/share/nidara-installer/offline/qemu_install.py" not in bundle
+                or b"--qemu-offline" not in bundle
+                or "Exec=nidara-installer --qemu-offline" not in desktop.read_text().splitlines()
+                or (live / "usr/share/nidara-installer/offline/qemu_install.py").read_bytes()
+                != (HERE / "qemu_install.py").read_bytes()):
+            raise ValueError("the native installer does not match the offline QEMU interface")
+    else:
+        js = base64.b64decode(bundle.split(b"<<'NIDARA_BUNDLE_EOF'\n", 1)[1].split(b"\nNIDARA_BUNDLE_EOF", 1)[0])
+        if b"/usr/share/nidara-installer/offline/offline_install.py" not in js:
+            raise ValueError("this installer cannot use the offline image; supply the matching installer with -L")
     for package in ("nidara-desktop", "nidara-kit"):
         info = json.loads((live.parents[1] / "iso/nidara/manifest.json").read_text())["packages"][package]
         if not (live / "var/lib/pacman/local" / f"{package}-{info['version']}").is_dir():

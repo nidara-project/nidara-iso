@@ -94,3 +94,55 @@ Regenerate the plan and the repository after changes.
 `audit_packages.py` compares the live closure and Linux coverage set, then
 estimates individual additions on the current snapshot. Shared dependencies
 count once in a combined plan. The measurements do not establish device support.
+
+## Rust installer in a disposable QEMU guest
+
+Use the matching desktop branch and this ISO branch. The ordinary Rust build
+excludes installation. For UI review use the default build with `--dry-run` and
+dummy credentials. Never install the QEMU package on the host. Its desktop
+entry requests real execution only inside the marked VM. Setting
+`NIDARA_INSTALLER_DRY_RUN=1` forces preview even there.
+
+With sibling checkouts installer-rust and iso-offline, run the first command
+from installer-rust. Use a new package directory each time. If the matching
+package already exists, skip that command. Stage the offline repository above.
+
+```sh
+scripts/dev/build-qemu-installer.sh ../iso-offline/out/qemu-rust
+cd ../iso-offline
+python3 -B -m unittest test_offline test_qemu
+python3 -B check_offline_image.py out/experiment/offline out/qemu-rust/*.pkg.tar.zst
+```
+
+The check creates a data image only. Build the bootable ISO **only in an
+isolated Arch builder** with ample free storage, trusted keyring and mirrors.
+The build deletes its scratch directory and runs archinstall validation in
+the live root. Reserve a fresh disposable work path.
+
+```sh
+sudo ./build.sh -O out/experiment/offline -L out/qemu-rust -w "$PWD/work/qemu-offline" -o "$PWD/out/qemu-images"
+```
+
+Run QEMU as an ordinary user with edk2-ovmf and a fresh VM directory.
+Replace the image path with the resulting ISO.
+
+```sh
+./qemu-offline.sh install /path/to/nidara.iso ./guest-01
+```
+
+The guest has no NIC, a dedicated OVMF variable store and a new 32 GiB
+qcow2 drive. Launch the installer from the live desktop. Check that the
+selected drive is /dev/vda, confirm only in the guest and record phase times.
+The privileged helper requires UEFI, the VM marker, the offline CD on /dev/sr0,
+an empty target with serial NIDARA-QEMU-TEST and matching disk identity.
+It validates the repository, runs archinstall in dry-run mode, rechecks the
+guest and disk, then invokes offline installation. Use a new directory after
+a failed write. After success power off the guest and start without the CD.
+
+```sh
+./qemu-offline.sh boot ./guest-01
+```
+
+Verify boot, login, keyboard, timezone, desktop, yay and base-devel, and that
+pacman uses normal repositories without requiring the CD. Repeat on a fresh
+disk for the other filesystem. Never attach physical drives or host shares.
