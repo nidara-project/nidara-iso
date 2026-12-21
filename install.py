@@ -145,7 +145,7 @@ def check_layout(layout, target, passphrase):
 
 def validate(request, base):
     """Returns the account name and whether the whole disk is replaced."""
-    require(set(request) == {"config", "creds", "target", "layout", "variant", "full_name"}, "unexpected request")
+    require(set(request) == {"config", "creds", "target", "layout", "variant", "options", "full_name"}, "unexpected request")
     config, creds = request["config"], request["creds"]
     user, = creds["users"]
     require(set(creds) <= {"users", "encryption_password"} and set(user) == {"username", "enc_password", "sudo"},
@@ -156,8 +156,11 @@ def validate(request, base):
     require(user["sudo"] is True and user["username"] not in ("root", "live")
             and re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user["username"]), "invalid account")
     require(re.fullmatch(r"\$6\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}", user["enc_password"]), "invalid hash")
-    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", request["layout"])
-            and re.fullmatch(r"[a-zA-Z0-9_-]{0,64}", request["variant"]), "invalid keyboard")
+    # A layout without Latin letters comes second, after us: account names and passwords need them.
+    second = request["options"] != ""
+    require(request["options"] in ("", "grp:alt_shift_toggle")
+            and re.fullmatch(("us," if second else "") + r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", request["layout"])
+            and re.fullmatch(("," if second else "") + r"[a-zA-Z0-9_-]{0,64}", request["variant"]), "invalid keyboard")
     require(not re.search(r"[:\x00-\x1f\x7f]", request["full_name"]), "invalid full name")
     require(set(config) == (set(base) | {"hostname", "timezone", "locale_config", "disk_config"}),
             "unexpected settings")
@@ -246,15 +249,20 @@ def mirrors(text):
     return "\n".join(lines) + "\n"
 
 
+def keyboard_conf(request):
+    """The desktop keyboard, in the file localed writes: the login screen and the desktop read it."""
+    values = (("XkbLayout", request["layout"]), ("XkbVariant", request["variant"]), ("XkbOptions", request["options"]))
+    return "\n".join(['Section "InputClass"', ' Identifier "system-keyboard"', ' MatchIsKeyboard "on"',
+                      *(f' Option "{key}" "{value}"' for key, value in values if value), "EndSection", ""])
+
+
 def finish(request, username):
     target = live.TARGET
     if request["full_name"]:
         subprocess.run(["arch-chroot", "/mnt", "usermod", "-c", request["full_name"], username], check=True)
     keyboard = target / "etc/X11/xorg.conf.d/00-keyboard.conf"
     keyboard.parent.mkdir(parents=True, exist_ok=True)
-    keyboard.write_text('Section "InputClass"\n Identifier "system-keyboard"\n MatchIsKeyboard "on"\n'
-                        f' Option "XkbLayout" "{request["layout"]}"\n'
-                        f' Option "XkbVariant" "{request["variant"]}"\nEndSection\n')
+    keyboard.write_text(keyboard_conf(request))
     mirrorlist = target / "etc/pacman.d/mirrorlist"
     mirrorlist.write_text(mirrors(mirrorlist.read_text()))
     # The plan skips archinstall's own switch because that one waits for the network.

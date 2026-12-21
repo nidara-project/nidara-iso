@@ -56,7 +56,7 @@ def sample(disk=None, *, wipe=True, passphrase=None):
         creds["encryption_password"] = passphrase
     config = dict(deepcopy(BASE_CONFIG), disk_config=layout, custom_commands=[], ntp=False, hostname="guest",
                   timezone="Europe/Madrid", locale_config=dict(kb_layout="es", sys_lang="es_ES", sys_enc="UTF-8"))
-    return dict(target=target, config=config, creds=creds, layout="es", variant="", full_name="Ana")
+    return dict(target=target, config=config, creds=creds, layout="es", variant="", options="", full_name="Ana")
 
 
 def change(request, path, value):
@@ -161,6 +161,18 @@ class HelperTests(unittest.TestCase):
         locale["kb_layout"] = "us"
         for field in ("variant", "layout"):
             self.refuse(dict(data, **{field: 'us"\n'}))
+
+    def test_a_layout_without_latin_letters_comes_after_us(self):
+        toggle = "grp:alt_shift_toggle"
+        data = dict(sample(), layout="us,ru", variant=",phonetic", options=toggle)
+        self.assertEqual(helper.validate(data, BASE_CONFIG)[0], "ana")
+        conf = helper.keyboard_conf(data)
+        for line in ('"XkbLayout" "us,ru"', '"XkbVariant" ",phonetic"', f'"XkbOptions" "{toggle}"'):
+            self.assertIn(line, conf)
+        self.assertNotIn("XkbOptions", helper.keyboard_conf(sample()))
+        for wrong in (dict(options=""), dict(layout="ru"), dict(variant="phonetic"), dict(layout="ru,us"),
+                      dict(layout="us,ru,gr"), dict(options="ctrl:nocaps")):
+            self.refuse(dict(data, **wrong))
 
     def check(self, target, disk, medium="/dev/sdb1\n/dev/sdb", signatures="[]"):
         def query(command, *args):
